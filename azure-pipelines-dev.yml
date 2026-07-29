@@ -1,0 +1,24 @@
+name: $(Build.BuildId)
+
+trigger:
+  branches:
+    include:
+      - develop
+
+pr: none
+
+parameters:
+  - name: deployEnabled
+    type: boolean
+    default: true
+
+extends:
+  template: .azuredevops/templates/file-processor-pipeline.yml
+  parameters:
+    environmentName: dev
+    registryConnection: systimastage-basis-auth
+    registryHost: systimastage.azurecr.io
+    imageRepository: file-processor
+    azureSubscription: test-connection
+    webAppName: file-processor-dev
+    deployEnabled: ${{ parameters.deployEnabled }}

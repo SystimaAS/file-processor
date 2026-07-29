@@ -1,0 +1,21 @@
+name: $(Build.BuildId)
+
+trigger: none
+
+pr: none
+
+parameters:
+  - name: deployEnabled
+    type: boolean
+    default: true
+
+extends:
+  template: .azuredevops/templates/file-processor-pipeline.yml
+  parameters:
+    environmentName: prod
+    registryConnection: systima-basis-auth
+    registryHost: systima.azurecr.io
+    imageRepository: file-processor
+    azureSubscription: live-connection
+    webAppName: file-processor
+    deployEnabled: ${{ parameters.deployEnabled }}
