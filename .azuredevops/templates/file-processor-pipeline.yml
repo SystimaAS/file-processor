@@ -62,3 +62,4 @@ stages:
                   azureSubscription: ${{ parameters.azureSubscription }}
                   appName: ${{ parameters.webAppName }}
                   containers: ${{ parameters.registryHost }}/${{ parameters.imageRepository }}:${{ parameters.imageTag }}
+                  appSettings: -DOCKER_CUSTOM_IMAGE_NAME ${{ parameters.registryHost }}/${{ parameters.imageRepository }}:${{ parameters.imageTag }}
