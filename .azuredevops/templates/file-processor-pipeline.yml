@@ -1,0 +1,64 @@
+parameters:
+  - name: environmentName
+    type: string
+  - name: registryConnection
+    type: string
+  - name: registryHost
+    type: string
+  - name: imageRepository
+    type: string
+  - name: azureSubscription
+    type: string
+  - name: webAppName
+    type: string
+  - name: imageTag
+    type: string
+    default: $(Build.BuildId)
+  - name: deployEnabled
+    type: boolean
+    default: true
+
+stages:
+  - stage: Build
+    displayName: Build ${{ parameters.environmentName }} image
+    jobs:
+      - job: BuildImage
+        displayName: Build and push
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - checkout: self
+            fetchDepth: 1
+            clean: true
+
+          - task: Docker@2
+            displayName: buildAndPush ${{ parameters.imageRepository }}:${{ parameters.imageTag }}
+            inputs:
+              command: buildAndPush
+              containerRegistry: ${{ parameters.registryConnection }}
+              repository: ${{ parameters.imageRepository }}
+              Dockerfile: $(Build.SourcesDirectory)/Dockerfile
+              buildContext: $(Build.SourcesDirectory)
+              tags: ${{ parameters.imageTag }}
+              addPipelineData: true
+              addBaseImageData: true
+
+  - ${{ if eq(parameters.deployEnabled, true) }}:
+      - stage: Deploy
+        displayName: Deploy to ${{ parameters.webAppName }}
+        dependsOn: Build
+        condition: succeeded()
+        jobs:
+          - job: DeployApp
+            displayName: ${{ parameters.webAppName }}
+            pool:
+              vmImage: ubuntu-latest
+            steps:
+              - checkout: none
+
+              - task: AzureWebAppContainer@1
+                displayName: Deploy ${{ parameters.webAppName }}
+                inputs:
+                  azureSubscription: ${{ parameters.azureSubscription }}
+                  appName: ${{ parameters.webAppName }}
+                  containers: ${{ parameters.registryHost }}/${{ parameters.imageRepository }}:${{ parameters.imageTag }}
