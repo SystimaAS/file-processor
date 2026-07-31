@@ -3,10 +3,18 @@ parameters:
     type: string
   - name: environmentName
     type: string
+  - name: phase
+    type: string
+    default: deploy
+  - name: condition
+    type: string
+    default: always()
   - name: webAppName
     type: string
+    default: ''
   - name: image
     type: string
+    default: ''
   - name: healthUrl
     type: string
     default: ''
@@ -34,7 +42,7 @@ steps:
         exit 0
       fi
 
-      health="not checked"
+      health=""
       if [ "$JOB_STATUS" = "Succeeded" ] && [ -n "$HEALTH_URL" ]; then
         started=$(date +%s)
         serving=0
@@ -78,12 +86,18 @@ steps:
       env_upper=$(echo "$ENVIRONMENT_NAME" | tr '[:lower:]' '[:upper:]')
       if [ "$JOB_STATUS" = "Succeeded" ]; then
         title=":white_check_mark: $SERVICE_NAME deployed to $env_upper"
+        mention=""
+      elif [ "$PHASE" != "deploy" ]; then
+        title=":x: $SERVICE_NAME $PHASE for $env_upper FAILED"
+        mention="${MENTIONS:-}"
       else
         title=":x: $SERVICE_NAME deploy to $env_upper FAILED"
+        mention="${MENTIONS:-}"
       fi
 
       payload=$(jq -n \
         --arg title "$title" \
+        --arg mention "$mention" \
         --arg webapp "$WEB_APP_NAME" \
         --arg image "$IMAGE" \
         --arg branch "$BUILD_SOURCEBRANCHNAME" \
@@ -95,36 +109,43 @@ steps:
         --arg run "$BUILD_BUILDID" \
         --arg url "${SYSTEM_COLLECTIONURI}${SYSTEM_TEAMPROJECT}/_build/results?buildId=${BUILD_BUILDID}" \
         '{
-          text: $title,
-          blocks: [
-            { type: "header", text: { type: "plain_text", text: $title, emoji: true } },
-            { type: "section", fields: [
-              { type: "mrkdwn", text: ("*Web app*\n" + $webapp) },
-              { type: "mrkdwn", text: ("*Image*\n`" + $image + "`") },
-              { type: "mrkdwn", text: ("*Branch*\n" + $branch + " @ " + $sha) },
-              { type: "mrkdwn", text: ("*Triggered by*\n" + $who) },
-              { type: "mrkdwn", text: ("*Duration*\n" + $duration) },
-              { type: "mrkdwn", text: ("*Health*\n" + $health) }
-            ] },
-            { type: "context", elements: [ { type: "mrkdwn", text: $subject } ] },
-            { type: "actions", elements: [
-              { type: "button", text: { type: "plain_text", text: ("View run " + $run) }, url: $url }
-            ] }
+          text: (if $mention == "" then $title else ($mention + " " + $title) end),
+          blocks: ([
+            { type: "header", text: { type: "plain_text", text: $title, emoji: true } }
           ]
+          + (if $mention == "" then [] else
+              [{ type: "section", text: { type: "mrkdwn", text: $mention } }] end)
+          + [{ type: "section", fields: ([]
+              + (if $webapp == "" then [] else
+                  [{ type: "mrkdwn", text: ("*Web app*\n" + $webapp) }] end)
+              + (if $image == "" then [] else
+                  [{ type: "mrkdwn", text: ("*Image*\n`" + $image + "`") }] end)
+              + [{ type: "mrkdwn", text: ("*Branch*\n" + $branch + " @ " + $sha) }]
+              + [{ type: "mrkdwn", text: ("*Triggered by*\n" + $who) }]
+              + [{ type: "mrkdwn", text: ("*Duration*\n" + $duration) }]
+              + (if $health == "" then [] else
+                  [{ type: "mrkdwn", text: ("*Health*\n" + $health) }] end)
+            ) }]
+          + [{ type: "context", elements: [ { type: "mrkdwn", text: $subject } ] }]
+          + [{ type: "actions", elements: [
+              { type: "button", text: { type: "plain_text", text: ("View run " + $run) }, url: $url }
+            ] }])
         }')
 
       curl -sS -X POST -H 'Content-type: application/json' --data "$payload" "$SLACK_WEBHOOK"
       echo
       exit 0
     displayName: Notify Slack
-    condition: always()
+    condition: ${{ parameters.condition }}
     env:
       SLACK_WEBHOOK: $(SLACK_DEPLOY_WEBHOOK)
+      MENTIONS: $(SLACK_DEPLOY_MENTIONS)
       JOB_STATUS: $(Agent.JobStatus)
       PIPELINE_START: $(System.PipelineStartTime)
       BUILD_SOURCEVERSION: $(Build.SourceVersion)
       SERVICE_NAME: ${{ parameters.serviceName }}
       ENVIRONMENT_NAME: ${{ parameters.environmentName }}
+      PHASE: ${{ parameters.phase }}
       WEB_APP_NAME: ${{ parameters.webAppName }}
       IMAGE: ${{ parameters.image }}
       HEALTH_URL: ${{ parameters.healthUrl }}
