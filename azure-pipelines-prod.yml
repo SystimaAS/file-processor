@@ -18,4 +18,5 @@ extends:
     imageRepository: file-processor
     azureSubscription: live-connection
     webAppName: file-processor
+    healthUrl: https://file-processor-bthjc8c7gjcxhyd6.northeurope-01.azurewebsites.net/health
     deployEnabled: ${{ parameters.deployEnabled }}

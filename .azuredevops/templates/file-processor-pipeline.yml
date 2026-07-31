@@ -14,6 +14,12 @@ parameters:
   - name: imageTag
     type: string
     default: $(Build.BuildId)
+  - name: healthUrl
+    type: string
+    default: ''
+  - name: healthTimeoutSeconds
+    type: number
+    default: 420
   - name: deployEnabled
     type: boolean
     default: true
@@ -48,13 +54,17 @@ stages:
         displayName: Deploy to ${{ parameters.webAppName }}
         dependsOn: Build
         condition: succeeded()
+        variables:
+          - group: slack-notifications
         jobs:
           - job: DeployApp
             displayName: ${{ parameters.webAppName }}
             pool:
               vmImage: ubuntu-latest
             steps:
-              - checkout: none
+              - checkout: self
+                fetchDepth: 1
+                clean: true
 
               - task: AzureWebAppContainer@1
                 displayName: Deploy ${{ parameters.webAppName }}
@@ -63,3 +73,14 @@ stages:
                   appName: ${{ parameters.webAppName }}
                   containers: ${{ parameters.registryHost }}/${{ parameters.imageRepository }}:${{ parameters.imageTag }}
                   appSettings: -DOCKER_CUSTOM_IMAGE_NAME ${{ parameters.registryHost }}/${{ parameters.imageRepository }}:${{ parameters.imageTag }}
+
+              - template: notify-slack.yml
+                parameters:
+                  serviceName: file-processor
+                  environmentName: ${{ parameters.environmentName }}
+                  webAppName: ${{ parameters.webAppName }}
+                  image: ${{ parameters.registryHost }}/${{ parameters.imageRepository }}:${{ parameters.imageTag }}
+                  healthUrl: ${{ parameters.healthUrl }}
+                  healthMatch: '"image":"${{ parameters.registryHost }}/${{ parameters.imageRepository }}:${{ parameters.imageTag }}"'
+                  healthLabel: ${{ parameters.imageTag }}
+                  healthTimeoutSeconds: ${{ parameters.healthTimeoutSeconds }}

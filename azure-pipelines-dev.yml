@@ -21,4 +21,5 @@ extends:
     imageRepository: file-processor
     azureSubscription: test-connection
     webAppName: file-processor-dev
+    healthUrl: https://file-processor-dev-euc8dcgmb3eycec3.northeurope-01.azurewebsites.net/health
     deployEnabled: ${{ parameters.deployEnabled }}

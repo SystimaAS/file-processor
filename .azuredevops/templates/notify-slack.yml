@@ -1,0 +1,133 @@
+parameters:
+  - name: serviceName
+    type: string
+  - name: environmentName
+    type: string
+  - name: webAppName
+    type: string
+  - name: image
+    type: string
+  - name: healthUrl
+    type: string
+    default: ''
+  - name: healthMatch
+    type: string
+    default: ''
+  - name: healthLabel
+    type: string
+    default: ''
+  - name: healthTimeoutSeconds
+    type: number
+    default: 420
+
+steps:
+  - script: |
+      set -uo pipefail
+
+      if [ "$JOB_STATUS" = "Canceled" ]; then
+        echo "Job was canceled - not notifying"
+        exit 0
+      fi
+
+      if [ -z "${SLACK_WEBHOOK:-}" ]; then
+        echo "SLACK_DEPLOY_WEBHOOK is empty - not notifying"
+        exit 0
+      fi
+
+      health="not checked"
+      if [ "$JOB_STATUS" = "Succeeded" ] && [ -n "$HEALTH_URL" ]; then
+        started=$(date +%s)
+        serving=0
+        answered=0
+        while [ $(( $(date +%s) - started )) -lt "$HEALTH_TIMEOUT" ]; do
+          body=$(curl -s --max-time 10 "$HEALTH_URL")
+          case "$body" in
+            *"$HEALTH_MATCH"*) serving=1; break;;
+            *'"status"'*) answered=1;;
+          esac
+          sleep 5
+        done
+        waited=$(( $(date +%s) - started ))
+        if [ "$serving" = "1" ]; then
+          health="build $HEALTH_LABEL serving after ${waited}s"
+        elif [ "$answered" = "1" ]; then
+          health="answering, but build $HEALTH_LABEL not confirmed in ${waited}s"
+        else
+          health="no answer in ${waited}s"
+        fi
+        echo "healthcheck: $health"
+      fi
+
+      start_epoch=$(date -u -d "$PIPELINE_START" +%s 2>/dev/null || echo 0)
+      if [ "$start_epoch" -gt 0 ]; then
+        elapsed=$(( $(date +%s) - start_epoch ))
+        duration="$(( elapsed / 60 ))m $(( elapsed % 60 ))s"
+      else
+        duration="unknown"
+      fi
+
+      commit_sha=$(git rev-parse --short HEAD 2>/dev/null || echo "${BUILD_SOURCEVERSION:0:8}")
+      commit_subject=$(git log -1 --pretty=%s 2>/dev/null)
+      [ -z "$commit_subject" ] && commit_subject="(commit message unavailable)"
+
+      case "$(echo "$BUILD_REASON" | tr '[:upper:]' '[:lower:]')" in
+        manual) who="$BUILD_REQUESTEDFOR (manual)";;
+        *) who="$(git log -1 --pretty=%an 2>/dev/null || echo "$BUILD_REQUESTEDFOR") (push)";;
+      esac
+
+      env_upper=$(echo "$ENVIRONMENT_NAME" | tr '[:lower:]' '[:upper:]')
+      if [ "$JOB_STATUS" = "Succeeded" ]; then
+        title=":white_check_mark: $SERVICE_NAME deployed to $env_upper"
+      else
+        title=":x: $SERVICE_NAME deploy to $env_upper FAILED"
+      fi
+
+      payload=$(jq -n \
+        --arg title "$title" \
+        --arg webapp "$WEB_APP_NAME" \
+        --arg image "$IMAGE" \
+        --arg branch "$BUILD_SOURCEBRANCHNAME" \
+        --arg sha "$commit_sha" \
+        --arg subject "$commit_subject" \
+        --arg who "$who" \
+        --arg duration "$duration" \
+        --arg health "$health" \
+        --arg run "$BUILD_BUILDID" \
+        --arg url "${SYSTEM_COLLECTIONURI}${SYSTEM_TEAMPROJECT}/_build/results?buildId=${BUILD_BUILDID}" \
+        '{
+          text: $title,
+          blocks: [
+            { type: "header", text: { type: "plain_text", text: $title, emoji: true } },
+            { type: "section", fields: [
+              { type: "mrkdwn", text: ("*Web app*\n" + $webapp) },
+              { type: "mrkdwn", text: ("*Image*\n`" + $image + "`") },
+              { type: "mrkdwn", text: ("*Branch*\n" + $branch + " @ " + $sha) },
+              { type: "mrkdwn", text: ("*Triggered by*\n" + $who) },
+              { type: "mrkdwn", text: ("*Duration*\n" + $duration) },
+              { type: "mrkdwn", text: ("*Health*\n" + $health) }
+            ] },
+            { type: "context", elements: [ { type: "mrkdwn", text: $subject } ] },
+            { type: "actions", elements: [
+              { type: "button", text: { type: "plain_text", text: ("View run " + $run) }, url: $url }
+            ] }
+          ]
+        }')
+
+      curl -sS -X POST -H 'Content-type: application/json' --data "$payload" "$SLACK_WEBHOOK"
+      echo
+      exit 0
+    displayName: Notify Slack
+    condition: always()
+    env:
+      SLACK_WEBHOOK: $(SLACK_DEPLOY_WEBHOOK)
+      JOB_STATUS: $(Agent.JobStatus)
+      PIPELINE_START: $(System.PipelineStartTime)
+      BUILD_SOURCEVERSION: $(Build.SourceVersion)
+      SERVICE_NAME: ${{ parameters.serviceName }}
+      ENVIRONMENT_NAME: ${{ parameters.environmentName }}
+      WEB_APP_NAME: ${{ parameters.webAppName }}
+      IMAGE: ${{ parameters.image }}
+      HEALTH_URL: ${{ parameters.healthUrl }}
+      HEALTH_MATCH: ${{ parameters.healthMatch }}
+      HEALTH_LABEL: ${{ parameters.healthLabel }}
+      HEALTH_TIMEOUT: ${{ parameters.healthTimeoutSeconds }}
