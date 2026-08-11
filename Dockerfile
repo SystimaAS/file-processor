@@ -1,4 +1,4 @@
-FROM node:22-slim AS builder
+FROM node:22-trixie-slim AS builder
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
@@ -6,7 +6,7 @@ COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build
 
-FROM node:22-slim
+FROM node:22-trixie-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ghostscript \
