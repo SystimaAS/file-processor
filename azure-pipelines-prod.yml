@@ -17,6 +17,6 @@ extends:
     registryHost: systima.azurecr.io
     imageRepository: file-processor
     azureSubscription: live-connection
-    webAppName: file-processor
-    healthUrl: https://file-processor-bthjc8c7gjcxhyd6.northeurope-01.azurewebsites.net/health
+    webAppName: file-processor-systima
+    healthUrl: https://file-processor-systima.azurewebsites.net/health
     deployEnabled: ${{ parameters.deployEnabled }}
