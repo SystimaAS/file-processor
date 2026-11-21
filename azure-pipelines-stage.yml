@@ -1,6 +1,7 @@
 name: $(Build.BuildId)
 
 trigger:
+  batch: true
   branches:
     include:
       - staging
