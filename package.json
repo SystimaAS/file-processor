@@ -9,6 +9,7 @@
     "start": "node dist/index.js",
     "dev": "tsx watch src/index.ts"
   },
+  "packageManager": "pnpm@12.26.0",
   "dependencies": {
     "@fastify/multipart": "^9.0.0",
     "dotenv": "^16.4.5",
@@ -20,4 +21,3 @@
     "tsx": "^4.0.0"
   }
 }
-
