@@ -1,0 +1,55 @@
+parameters:
+  - name: displayName
+    type: string
+  - name: url
+    type: string
+  - name: match
+    type: string
+  - name: label
+    type: string
+  - name: timeoutSeconds
+    type: number
+    default: 420
+  - name: stableSeconds
+    type: number
+    default: 60
+
+steps:
+  - script: |
+      set -uo pipefail
+      started=$(date +%s)
+      streak=0
+      while [ $(( $(date +%s) - started )) -lt "${TIMEOUT}" ]; do
+        case "$(curl -s --max-time 10 "${URL}")" in
+          *"${MATCH}"*) streak=$(( streak + 1 ));;
+          *) streak=0;;
+        esac
+        [ "${streak}" -ge 3 ] && break
+        sleep 5
+      done
+      if [ "${streak}" -lt 3 ]; then
+        echo "##vso[task.logissue type=error]${URL} did not serve ${LABEL} within ${TIMEOUT}s: the service is down or fails on start"
+        exit 1
+      fi
+      echo "${URL} serves ${LABEL} after $(( $(date +%s) - started ))s, watching it for ${STABLE}s"
+      until=$(( $(date +%s) + STABLE ))
+      misses=0
+      while [ "$(date +%s)" -lt "${until}" ]; do
+        sleep 10
+        case "$(curl -s --max-time 10 "${URL}")" in
+          *"${MATCH}"*) misses=0;;
+          *) misses=$(( misses + 1 ));;
+        esac
+        if [ "${misses}" -ge 3 ]; then
+          echo "##vso[task.logissue type=error]${URL} stopped serving ${LABEL} after it came up: the service crashes or restarts"
+          exit 1
+        fi
+      done
+      echo "${URL} still serves ${LABEL} after ${STABLE}s"
+    displayName: ${{ parameters.displayName }}
+    env:
+      URL: ${{ parameters.url }}
+      MATCH: ${{ parameters.match }}
+      LABEL: ${{ parameters.label }}
+      TIMEOUT: ${{ parameters.timeoutSeconds }}
+      STABLE: ${{ parameters.stableSeconds }}
