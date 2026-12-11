@@ -84,6 +84,15 @@ stages:
                   containers: ${{ parameters.registryHost }}/${{ parameters.imageRepository }}:${{ parameters.imageTag }}
                   appSettings: -DOCKER_CUSTOM_IMAGE_NAME ${{ parameters.registryHost }}/${{ parameters.imageRepository }}:${{ parameters.imageTag }}
 
+              - ${{ if ne(parameters.healthUrl, '') }}:
+                  - template: verify-health.yml
+                    parameters:
+                      displayName: Fail when ${{ parameters.webAppName }} does not stay up on image ${{ parameters.imageTag }}
+                      url: ${{ parameters.healthUrl }}
+                      match: '"image":"${{ parameters.registryHost }}/${{ parameters.imageRepository }}:${{ parameters.imageTag }}"'
+                      label: image ${{ parameters.imageTag }}
+                      timeoutSeconds: ${{ parameters.healthTimeoutSeconds }}
+
               - template: notify-slack.yml
                 parameters:
                   serviceName: file-processor
